@@ -40,6 +40,15 @@ class InstallTest(unittest.TestCase):
     def settings(self):
         return json.loads((self.cfg / "settings.json").read_text())
 
+    def test_installed_command_has_filled_script_path(self):
+        run("install.py", self.cfg)
+        text = (self.cfg / "commands" / "handover.md").read_text()
+        self.assertNotIn("{PLUGIN_DIR}", text)
+        self.assertIn(shlex.quote(str(PLUGIN / "write_model_handover.py")), text)
+        self.assertIn("allowed-tools: Bash(", text)
+        for section in ["Goal", "Current state", "Files touched", "Decisions", "Open items", "Next step"]:
+            self.assertIn(section, text)
+
     def test_install_registers_hooks_and_command(self):
         run("install.py", self.cfg)
         found = ours(self.settings())
