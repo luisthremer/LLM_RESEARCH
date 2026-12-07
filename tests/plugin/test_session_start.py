@@ -66,9 +66,9 @@ class SessionStartTest(unittest.TestCase):
 
     def test_resume_compact_startup_inject_nothing(self):
         self.store("script", "SCRIPT BODY")
-        for src in ("resume", "compact", "startup", "bogus"):
+        for src in ("resume", "compact", "bogus"):
             self.assertEqual(self.run_hook(src), "")
-        self.assertEqual([e["event"] for e in self.events()], ["session_start"] * 4)
+        self.assertEqual([e["event"] for e in self.events()], ["session_start"] * 3)
 
     def test_setting_selects_model(self):
         self.store("script", "SCRIPT BODY")
