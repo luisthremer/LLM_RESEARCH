@@ -1,6 +1,6 @@
 # Handover plugin
 
-Claude Code plugin that writes and injects session handovers. Hooks are stubs for now; they are registered but do nothing yet (later tickets).
+Claude Code plugin that writes and injects session handovers. The SessionEnd hook writes the script handover; the other handover hooks are still stubs (later tickets).
 
 ## Install (one command)
 
@@ -37,3 +37,13 @@ Written per session to `<config>/handover-plugin/sessions/<session_id>/`; helper
 Assumed hook input fields (the #11 verification could not be run, so these are unverified): `session_id` on both hooks; PostToolUse `tool_input.file_path` (`tool_input.notebook_path` for NotebookEdit); UserPromptSubmit `prompt`. Hooks are defensive: missing or odd fields, bad JSON, or an unsafe `session_id` (not `[A-Za-z0-9._-]`) mean nothing is written, no output, exit 0.
 
 Limitation: edits made through Bash (`sed -i`, `echo >`, `git apply`, ...) are not captured, only Edit, Write, MultiEdit and NotebookEdit.
+
+## Script handover (SessionEnd)
+
+`plugin/hooks/session_end.py` calls `plugin/handover.py` at every session end, whatever the `reason`. No model call. Unverified assumptions (#11 could not be run): SessionEnd input has `session_id`, `cwd`, `reason`. The SessionEnd timeout is 30 s in `hooks.template.json`; this value is chosen, not verified. The hook never fails: bad input or errors mean no output and exit 0.
+
+Storage: `<config>/handover-plugin/handovers/<key>/script.md` (and `model.md` for the model handover). Key = project (sanitized git toplevel name plus hash) and branch (sanitized plus hash; detached HEAD uses `detached`); outside git the key is `session-<session_id>`. Git is only read (`rev-parse`, `diff --stat`, `log --oneline -5`), never changed.
+
+File format: header between `---` lines with `timestamp` (ISO UTC), `branch`, `type` (`script` or `model`), then the body. The body is capped at 8000 characters (about 2000 tokens, characters divided by four) and ends with `[truncated]` when cut. Writes are atomic (temp file, then rename); a `.writing.<type>` lock file exists while a write runs (`handover.write_in_progress`).
+
+Script body sections, in order: Goal (first prompt), Current state (last three prompts), Files touched (edited paths), Decisions and Open items (both "not available in script handover"), Next step (last prompt), then git diff stat (stat only, never the diff; large stats are cut to the top 10 files plus the summary line) and the last 5 commits. Events `handover_written` (script) and `session_end` are logged.
