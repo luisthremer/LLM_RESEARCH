@@ -13,10 +13,14 @@ def main(argv=None):
     p.add_argument("folder", help="folder with session logs (*.jsonl, searched recursively)")
     p.add_argument("--handover-tokens", type=int, default=counterfactual.DEFAULT_HANDOVER_TOKENS,
                    help="handover size in tokens for counterfactual restarts (default %(default)s)")
+    p.add_argument("--context-thresholds", type=lambda v: [int(x) for x in v.split(",") if x],
+                   default=list(counterfactual.DEFAULT_THRESHOLDS), metavar="N,N,...",
+                   help="context-size thresholds (tokens) to sweep, comma separated (default %s)"
+                   % ",".join(map(str, counterfactual.DEFAULT_THRESHOLDS)))
     p.add_argument("--summary", action="store_true", help="print a readable text summary instead of JSON")
     args = p.parse_args(argv)
     report = build_report(read_requests(args.folder), load_prices(), read_markers(args.folder),
-                          handover=args.handover_tokens)
+                          handover=args.handover_tokens, thresholds=args.context_thresholds)
     print(summary_text(report) if args.summary else json.dumps(report, indent=2))
 
 
