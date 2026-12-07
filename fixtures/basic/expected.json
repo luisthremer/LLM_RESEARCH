@@ -1,0 +1,26 @@
+{
+  "price_table": {
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "retrieved": "2026-12-07"
+  },
+  "requests": 3,
+  "totals": {
+    "input": 130, "output": 190, "cache_read": 3000,
+    "cache_write_5m": 600, "cache_write_1h": 200,
+    "cost_usd": 0.00539
+  },
+  "models": {
+    "claude-opus-4-8": {
+      "requests": 1,
+      "input": 10, "output": 40, "cache_read": 0,
+      "cache_write_5m": 0, "cache_write_1h": 0,
+      "cost_usd": 0.00105
+    },
+    "claude-sonnet-5-5-20260101": {
+      "requests": 2,
+      "input": 120, "output": 150, "cache_read": 3000,
+      "cache_write_5m": 600, "cache_write_1h": 200,
+      "cost_usd": 0.00434
+    }
+  }
+}
