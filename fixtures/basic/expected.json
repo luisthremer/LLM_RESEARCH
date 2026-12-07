@@ -1,5 +1,12 @@
 {
   "cost_note": "All costs are estimates computed from logged token counts and the price table, not billed amounts.",
+  "known_limitations": [
+    "The replay estimates cost only and says nothing about quality (that comes from the local runs).",
+    "Cache expiry over time is estimated, not measured.",
+    "Rediscovery cost is a parameter, not a measured value.",
+    "Edits made through Bash are not captured in the side files.",
+    "Two sessions on the same branch in the same worktree may overwrite each other's handover."
+  ],
   "assumptions": [
     "cache_write_unsplit: cache writes logged without a 5-minute/1-hour split are reported on their own line and are not priced in the 5m/1h cost lines, so the cost estimate excludes them.",
     "Alias mapping: a short alias (for example sonnet) is mapped to the full model ID of the same family logged nearest in time in the same session, else nearest on the same date across logs. It is never mapped to another family.",

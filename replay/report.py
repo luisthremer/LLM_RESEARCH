@@ -1,6 +1,7 @@
 """Aggregate requests into the JSON report."""
 from .aliases import resolve
 from . import counterfactual
+from .output import KNOWN_LIMITATIONS
 from .parse import CATEGORIES
 from .pricing import cost_usd, find_model
 
@@ -48,6 +49,7 @@ def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HA
     cf["baseline"]["cost_usd_estimate"] = totals["cost_usd_estimate"]  # same number as the actual totals
     return {
         "cost_note": "All costs are estimates computed from logged token counts and the price table, not billed amounts.",
+        "known_limitations": list(KNOWN_LIMITATIONS),
         "assumptions": [
             "cache_write_unsplit: cache writes logged without a 5-minute/1-hour split are reported on their own line and are not priced in the 5m/1h cost lines, so the cost estimate excludes them.",
             "Alias mapping: a short alias (for example sonnet) is mapped to the full model ID of the same family logged nearest in time in the same session, else nearest on the same date across logs. It is never mapped to another family.",
@@ -85,5 +87,6 @@ def summary_text(report):
         pct = "-" if r["diff_vs_baseline_pct"] is None else "%+.2f" % r["diff_vs_baseline_pct"]
         L.append("%-12s %12d %9d %14.6f %+14.6f %9s" % (r["trigger"], r["rediscovery_tokens"], r["restarts"],
                                                          r["cost_usd_estimate"], r["diff_vs_baseline_usd"], pct))
+    L += ["", "Known limitations"] + ["- " + x for x in report["known_limitations"]]
     L += ["", "Assumptions"] + ["- " + a for a in report["assumptions"] + cf["assumptions"]]
     return "\n".join(L)
