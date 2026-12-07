@@ -2,7 +2,8 @@
 import json
 from pathlib import Path
 
-CATEGORIES = ["input", "output", "cache_read", "cache_write_5m", "cache_write_1h"]
+CATEGORIES = ["input", "output", "cache_read", "cache_write_5m", "cache_write_1h",
+              "cache_write_unsplit"]
 
 
 def _usage(record):
@@ -11,14 +12,16 @@ def _usage(record):
     split = u.get("cache_creation")
     if split:
         w5, w1 = split.get("ephemeral_5m_input_tokens", 0), split.get("ephemeral_1h_input_tokens", 0)
-    else:  # no lifetime split logged: treat all cache writes as 5-minute
-        w5, w1 = u.get("cache_creation_input_tokens", 0), 0
+        wu = 0
+    else:  # no lifetime split logged: report on its own, never guess a lifetime
+        w5, w1, wu = 0, 0, u.get("cache_creation_input_tokens", 0)
     return {
         "input": u.get("input_tokens", 0),
         "output": u.get("output_tokens", 0),
         "cache_read": u.get("cache_read_input_tokens", 0),
         "cache_write_5m": w5,
         "cache_write_1h": w1,
+        "cache_write_unsplit": wu,
     }
 
 
