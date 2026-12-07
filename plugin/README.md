@@ -1,6 +1,6 @@
 # Handover plugin
 
-Claude Code plugin that writes and injects session handovers. The SessionEnd hook writes the script handover; the other handover hooks are still stubs (later tickets).
+Claude Code plugin that writes and injects session handovers. The SessionEnd hook writes the script handover, `/handover` writes the model handover, the SessionStart hook injects a handover after `/clear` and (under rules) on startup, and the prompt and edit hooks record side files.
 
 ## Install (one command)
 
@@ -56,6 +56,8 @@ File format: header between `---` lines with `timestamp` (ISO UTC), `branch`, `t
 
 Script body sections, in order: Goal (first prompt), Current state (last three prompts), Files touched (edited paths), Decisions and Open items (both "not available in script handover"), Next step (last prompt), then git diff stat (stat only, never the diff; large stats are cut to the top 10 files plus the summary line) and the last 5 commits. Events `handover_written` (script) and `session_end` are logged.
 
+Empty session: if the session has no recorded prompts and no edited paths (for example an empty session after `/clear`), the write is skipped so an existing good `script.md` is kept. `session_end` is still logged; `handover_written` is not.
+
 ## Handover injection (SessionStart)
 
 `plugin/hooks/session_start.py` has one handler per `source` (`HANDLERS` dict); `clear` injects, `resume` and `compact` print nothing, `startup` applies the rules below. Unverified assumptions (#11 could not be run): SessionStart input has `session_id`, `cwd`, `source` (`clear`, `startup`, `resume`, `compact`); injection works by printing JSON with `hookSpecificOutput.hookEventName = "SessionStart"` and `hookSpecificOutput.additionalContext = "<text>"` on stdout. The hook never fails: errors mean no output, exit 0, nothing on stderr.
@@ -69,3 +71,12 @@ Wait rule: #11 could not show whether SessionStart can run before SessionEnd has
 On `startup` the handover of the selected type is injected (same header and output as `clear`) only if it sits in the key folder of the current project and branch (branch read from git in the cwd) and is at most `staleness_hours` old (default 24, timestamp from the file header). Otherwise nothing is injected as handover context; instead one line is output as `additionalContext`: `An older handover exists at <path> (not injected: stale|other branch)`. `stale` names the same-branch file; if there is none, `other branch` names the most recently written handover of that type in another branch folder of the same project. Nothing stored: no output. Outside git the key is the session id, so normally nothing is found. Events: `handover_injected`, or `handover_skipped` (with type, also when only a path is named). Handover files are only read.
 
 Storage change: `handover.project_dirs(cwd)` lists the existing key folders of the project (key prefix `<project>-<hash8>--`, already part of the key, so existing keys and files are unchanged).
+
+## Known limitations
+
+- Outside git the handover is keyed by session id, and `/clear` starts a new session ID, so `/clear` injection outside git finds nothing and is logged as `handover_skipped`.
+- On startup the "older handover exists" line goes into the model's context (`additionalContext`), not directly to the developer.
+- `/clear` with `inject_type` = `model` injects whatever `model.md` exists for the branch, with no age check; the header timestamp shows its age.
+- `approx_size` in the event log includes the header (about 15 tokens).
+- The plugin runs read-only git queries (`rev-parse`, `symbolic-ref`, `diff --stat`, `log`) inside the developer's repo. It never modifies it. This is the product, not the study's replay: the CLAUDE.md rule about developer repos concerns the study tooling.
+- The replay uses one handover-size parameter for both handover types. Measured sizes from the event log are mixed over both types (per-type stats are reported, but only the overall mean is used).

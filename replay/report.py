@@ -73,7 +73,7 @@ def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HA
     }
 
     if event_log is not None:
-        _add_split(report, requests, table, markers, handover, rediscovery, thresholds, event_log)
+        _add_split(report, mapped + [r for r, _ in unmapped_pairs], table, markers, handover, rediscovery, thresholds, event_log)
     return report
 
 
@@ -89,7 +89,7 @@ def _add_split(report, requests, table, markers, handover, rediscovery, threshol
         groups[name] = {"sessions": len({r["session_id"] for r in rs}),
                         **{k: sub[k] for k in ("requests", "unmapped_requests", "totals", "counterfactual")}}
     report["assumptions"] += [
-        "plugin_split: a session counts as with-plugin if the event log holds at least one event (any event type) with its session ID, else as without-plugin. Event-log sessions with no requests in the logs are counted only under plugin_split.event_log.sessions. Each group is aggregated on its own (alias mapping runs inside the group).",
+        "plugin_split: a session counts as with-plugin if the event log holds at least one event (any event type) with its session ID, else as without-plugin. Event-log sessions with no requests in the logs are counted only under plugin_split.event_log.sessions. Alias mapping runs on all logs first, as for the overall total; the already-mapped requests are then split into the two groups, so the groups always sum to the overall totals.",
         "Handover size used: %d tokens (%s). Measured value: mean approx_size over all handover_written events, rounded to an int (halves round to even)." % (handover, event_log["handover_source"]),
     ]
     report["plugin_split"] = {

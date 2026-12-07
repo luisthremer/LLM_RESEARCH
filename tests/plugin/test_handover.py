@@ -104,6 +104,17 @@ class HandoverTest(unittest.TestCase):
         self.assertEqual(len(self.events()), 12)
         self.assertEqual(len(self.files()), 1)  # same project+branch key
 
+    def test_empty_session_keeps_good_script_md(self):
+        self.session("good", ["build the widget"], ["/x/a.py"])
+        self.end("good", self.repo)
+        before = self.files()[0].read_text()
+        n = len(self.events())
+        self.session("empty", [], [])
+        self.end("empty", self.repo, reason="clear")
+        self.assertEqual(self.files()[0].read_text(), before)
+        new = self.events()[n:]
+        self.assertEqual([e["event"] for e in new], ["session_end"])
+
     def test_non_git_cwd_keys_by_session(self):
         plain = Path(self.tmp.name) / "plain"
         plain.mkdir()

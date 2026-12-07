@@ -2,6 +2,8 @@
 
 Shared by tickets #14 (script), #15, #16, #17. Public API:
   handover_dir(cwd, session_id)            -> Path of the key folder (not created)
+  header(timestamp, branch, type)          -> in-file header, also used for injected text
+  current_branch(cwd)                      -> branch, "detached", or None outside git
   write_handover(folder, type, body, branch) -> write script.md / model.md atomically
   read_handover(folder, type)              -> {"timestamp","branch","type","text"} or None
   project_dirs(cwd)                        -> existing key folders of the project, all branches (#16)
@@ -64,7 +66,7 @@ def _toplevel(cwd):
     return _git(cwd, "rev-parse", "--show-toplevel") if isinstance(cwd, str) and cwd else None
 
 
-def _branch(cwd):
+def current_branch(cwd):
     """Branch name, "detached" for detached HEAD, None if not a git repo."""
     b = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
     if b is None:  # repo without commits
@@ -81,7 +83,7 @@ def _project_prefix(top):
 def _key(cwd, session_id):
     top = _toplevel(cwd)
     if top:
-        branch = _branch(cwd) or "detached"
+        branch = current_branch(cwd) or "detached"
         return _project_prefix(top) + _slug(branch) + "-" + _h(branch), branch
     return "session-" + _slug(str(session_id)), None
 
@@ -107,13 +109,18 @@ def write_in_progress(folder, type):
     return (folder / (".writing." + type)).exists()
 
 
+def header(timestamp, branch, type):
+    """The in-file header; also the header of injected text (session_start)."""
+    return "---\ntimestamp: %s\nbranch: %s\ntype: %s\n---\n" % (timestamp, branch, type)
+
+
 def write_handover(folder, type, body, branch):
     if type not in TYPES:
         raise ValueError("unknown type: " + str(type))
     if len(body) > MAX_CHARS:
         body = body[:MAX_CHARS - len(MARKER)] + MARKER
     ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    text = "---\ntimestamp: %s\nbranch: %s\ntype: %s\n---\n%s" % (ts, branch or "none", type, body)
+    text = header(ts, branch or "none", type) + body
     folder.mkdir(parents=True, exist_ok=True)
     lock, tmp = folder / (".writing." + type), folder / ("." + type + ".md.tmp")
     lock.write_text("")
@@ -176,7 +183,7 @@ def _diff_stat(cwd, top_entries=10):
 def build_script_handover(session_id, cwd):
     prompts = _prompts(session_id)
     last = prompts[-3:]
-    branch = _branch(cwd) if _toplevel(cwd) else None
+    branch = current_branch(cwd) if _toplevel(cwd) else None
     paths = _paths(session_id)
     log = _git(cwd, "log", "--oneline", "-5") if branch else None
     fence = "```"
@@ -196,6 +203,9 @@ def build_script_handover(session_id, cwd):
 
 
 def write_script_handover(session_id, cwd):
+    if not _prompts(session_id) and not _paths(session_id):
+        log_event(session_id, "session_end")  # empty session: keep the existing script.md
+        return
     body, branch = build_script_handover(session_id, cwd)
     folder = handover_dir(cwd, session_id)
     text = write_handover(folder, "script", body, branch)
