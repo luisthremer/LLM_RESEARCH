@@ -18,5 +18,8 @@ def find_model(table, model_id):
 
 
 def cost_usd(entry, tokens):
-    """Cost of one token-count dict at one price entry (USD per million tokens)."""
-    return sum(tokens[c] * entry[c] for c in CATEGORIES) / 1e6
+    """Cost of one token-count dict at one price entry (USD per million tokens).
+
+    Unsplit cache writes have no lifetime, so no rate: they are not priced.
+    """
+    return sum(tokens[c] * entry[c] for c in CATEGORIES if c in entry) / 1e6
