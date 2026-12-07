@@ -1,13 +1,20 @@
 {
   "cost_note": "All costs are estimates computed from logged token counts and the price table, not billed amounts.",
   "assumptions": [
-    "cache_write_unsplit: cache writes logged without a 5-minute/1-hour split are reported on their own line and are not priced in the 5m/1h cost lines, so the cost estimate excludes them."
+    "cache_write_unsplit: cache writes logged without a 5-minute/1-hour split are reported on their own line and are not priced in the 5m/1h cost lines, so the cost estimate excludes them.",
+    "Alias mapping: a short alias (for example sonnet) is mapped to the full model ID of the same family logged nearest in time in the same session, else nearest on the same date across logs. It is never mapped to another family.",
+    "unmapped: entries that cannot be mapped, or whose model is not in the price table, are listed under unmapped and are excluded from totals, haiku, split and models.",
+    "haiku: the haiku line is a subset of the totals, not an addition to them."
   ],
   "price_table": {
     "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
     "retrieved": "2026-12-07"
   },
+  "claude_code_versions": [
+    "9.9.9"
+  ],
   "requests": 3,
+  "unmapped_requests": 0,
   "totals": {
     "input": 130,
     "output": 190,
@@ -16,6 +23,38 @@
     "cache_write_1h": 200,
     "cache_write_unsplit": 500,
     "cost_usd_estimate": 0.00414
+  },
+  "haiku": {
+    "requests": 0,
+    "input": 0,
+    "output": 0,
+    "cache_read": 0,
+    "cache_write_5m": 0,
+    "cache_write_1h": 0,
+    "cache_write_unsplit": 0,
+    "cost_usd_estimate": 0.0
+  },
+  "split": {
+    "main": {
+      "requests": 3,
+      "input": 130,
+      "output": 190,
+      "cache_read": 3000,
+      "cache_write_5m": 100,
+      "cache_write_1h": 200,
+      "cache_write_unsplit": 500,
+      "cost_usd_estimate": 0.00414
+    },
+    "sidechain": {
+      "requests": 0,
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write_5m": 0,
+      "cache_write_1h": 0,
+      "cache_write_unsplit": 0,
+      "cost_usd_estimate": 0.0
+    }
   },
   "models": {
     "claude-opus-4-8": {
@@ -38,5 +77,6 @@
       "cache_write_unsplit": 500,
       "cost_usd_estimate": 0.00309
     }
-  }
+  },
+  "unmapped": []
 }
