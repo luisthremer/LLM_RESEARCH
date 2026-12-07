@@ -1,0 +1,5 @@
+output/
+reports/
+*.jsonl
+!fixtures/**/*.jsonl
+__pycache__/

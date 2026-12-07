@@ -1,0 +1,411 @@
+{
+  "cost_note": "All costs are estimates computed from logged token counts and the price table, not billed amounts.",
+  "known_limitations": [
+    "The replay estimates cost only and says nothing about quality (that comes from the local runs).",
+    "Cache expiry over time is estimated, not measured.",
+    "Rediscovery cost is a parameter, not a measured value.",
+    "Edits made through Bash are not captured in the side files.",
+    "Two sessions on the same branch in the same worktree may overwrite each other's handover."
+  ],
+  "assumptions": [
+    "cache_write_unsplit: cache writes logged without a 5-minute/1-hour split (or the part of cache_creation_input_tokens that the split does not account for) are reported on their own line and priced at the 5-minute write rate, in the actual totals and in the counterfactual alike.",
+    "Alias mapping: a short alias (for example sonnet) is mapped to the full model ID of the same family logged nearest in time in the same session, else nearest on the same date across logs. It is never mapped to another family.",
+    "unmapped: entries that cannot be mapped, or whose model is not in the price table, are listed under unmapped and are excluded from totals, haiku, split and models.",
+    "haiku: the haiku line is a subset of the totals, not an addition to them."
+  ],
+  "price_table": {
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "retrieved": "2026-12-07"
+  },
+  "skipped_lines": 1,
+  "claude_code_versions": [
+    "9.9.9"
+  ],
+  "requests": 3,
+  "unmapped_requests": 0,
+  "totals": {
+    "input": 130,
+    "output": 190,
+    "cache_read": 3000,
+    "cache_write_5m": 100,
+    "cache_write_1h": 200,
+    "cache_write_unsplit": 500,
+    "cost_usd_estimate": 0.00539
+  },
+  "haiku": {
+    "requests": 0,
+    "input": 0,
+    "output": 0,
+    "cache_read": 0,
+    "cache_write_5m": 0,
+    "cache_write_1h": 0,
+    "cache_write_unsplit": 0,
+    "cost_usd_estimate": 0.0
+  },
+  "split": {
+    "main": {
+      "requests": 3,
+      "input": 130,
+      "output": 190,
+      "cache_read": 3000,
+      "cache_write_5m": 100,
+      "cache_write_1h": 200,
+      "cache_write_unsplit": 500,
+      "cost_usd_estimate": 0.00539
+    },
+    "sidechain": {
+      "requests": 0,
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write_5m": 0,
+      "cache_write_1h": 0,
+      "cache_write_unsplit": 0,
+      "cost_usd_estimate": 0.0
+    }
+  },
+  "models": {
+    "claude-opus-4-8": {
+      "requests": 1,
+      "input": 10,
+      "output": 40,
+      "cache_read": 0,
+      "cache_write_5m": 0,
+      "cache_write_1h": 0,
+      "cache_write_unsplit": 0,
+      "cost_usd_estimate": 0.00105
+    },
+    "claude-sonnet-5-5-20260101": {
+      "requests": 2,
+      "input": 120,
+      "output": 150,
+      "cache_read": 3000,
+      "cache_write_5m": 100,
+      "cache_write_1h": 200,
+      "cache_write_unsplit": 500,
+      "cost_usd_estimate": 0.00434
+    }
+  },
+  "unmapped": [],
+  "counterfactual": {
+    "status": "Results are unconfirmed until the cross-check against an independent usage tool (#9) passes. Cache expiry over time is estimated, not measured. Cost only; no statement about quality.",
+    "parameters": {
+      "handover_tokens": 2000,
+      "rediscovery_tokens": [
+        0,
+        5000,
+        20000
+      ],
+      "context_thresholds": [
+        50000,
+        100000,
+        150000,
+        200000,
+        300000
+      ],
+      "triggers": [
+        "git_commit",
+        "clear",
+        "idle_pause",
+        "context_threshold_50000",
+        "context_threshold_100000",
+        "context_threshold_150000",
+        "context_threshold_200000",
+        "context_threshold_300000"
+      ],
+      "system_prompt_tokens_by_session": {
+        "sess-a": 1600
+      }
+    },
+    "assumptions": [
+      "Restart points: git commits (Bash tool calls whose command contains 'git commit', found in the log records; no repository is queried) and existing /clear events. A restart happens before the next main-session request. Each trigger restarts at every one of its points.",
+      "System prompt size: the context (uncached input + cache reads + cache writes) of the session's first main request. It includes that first prompt, so it slightly overstates the system prompt.",
+      "Handover size: a parameter in tokens (default 2000, flag --handover-tokens) until measured sizes exist. Writing the handover costs nothing extra (script handover); a model-written handover's own output cost is not included.",
+      "Restart cost: the restarted request writes system prompt + handover + rediscovery + that turn's growth fresh to the cache. Later turns read the previous context from the cache and write only their growth; uncached input is taken as 0. Simulated writes are priced at the lifetime of the session's logged main-session writes: the 1-hour rate if the session wrote any 1-hour cache, else the 5-minute rate (the baseline uses the logged lifetimes).",
+      "Context growth: per request, the increase of the logged context over the previous request, never below 0 (a drop in a real /clear is counted as 0 growth). Output tokens stay as logged.",
+      "Rediscovery cost: tokens the new session must re-read or re-find after a restart, a parameter reported at 0, 5000 and 20000 tokens (one row each). It is added to the context of the restart request, so it is also read on every later turn. Calibrated later by the local runs.",
+      "Sidechain (subagent) requests, unmapped requests and sessions without restart points keep their logged cost in every row.",
+      "Prices: each request at its own model's rate from the price table. The long-prompt tier of haiku 5.5 (prompt over 100000 tokens: uncached input + cache reads + all cache writes) is applied per request in the baseline and in counterfactual rows, using the simulated prompt length after a restart. Cache writes logged without a 5-minute/1-hour split are priced at the 5-minute write rate on both sides (logged baseline and restarted requests).",
+      "Known limitation: a /clear that starts a new session ID is not attached to the previous session. Its marker belongs to the new session and precedes that session's first request, so no restart point is created (that request already starts fresh, and the previous session has no later request to restart). Whether Claude Code logs /clear this way is not verified against real logs.",
+      "Order: requests and markers are ordered by log timestamp across files (file name and line number only break ties). A record without a timestamp takes the time of the previous line in its file.",
+      "Context-size threshold sweep: a restart happens before a request when the simulated context after the previous request has reached the threshold (default values 50000, 100000, 150000, 200000, 300000 tokens; override with --context-thresholds). One result per threshold value, named context_threshold_<value>. After a restart the context is system prompt + handover + rediscovery + growth; if system prompt + handover + rediscovery alone reaches the threshold, no restart is made.",
+      "Idle pause: a gap between two consecutive main-session requests (log timestamps) longer than the cache lifetime of the preceding write triggers a restart before the later request: 5 minutes for 5-minute writes, 1 hour for 1-hour writes (the most recent write decides). A gap exactly equal to the lifetime does not trigger. Requests without a timestamp never trigger.",
+      "Cache expiry over time is estimated, not measured: the cache is assumed to be live whenever a turn reads it, except that an idle pause as defined above ends the session's cache and restarts it. Real expiry (for example cache reads refreshing the lifetime) is not observed."
+    ],
+    "baseline": {
+      "trigger": "baseline",
+      "rediscovery_tokens": null,
+      "restarts": 0,
+      "cost_usd_estimate": 0.00539,
+      "per_session": {
+        "sess-a": 0.00539
+      }
+    },
+    "rows": [
+      {
+        "trigger": "git_commit",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "git_commit",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "git_commit",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "clear",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "clear",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "clear",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "idle_pause",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "idle_pause",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "idle_pause",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_50000",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_50000",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_50000",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_100000",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_100000",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_100000",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_150000",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_150000",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_150000",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_200000",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_200000",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_200000",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_300000",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_300000",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      },
+      {
+        "trigger": "context_threshold_300000",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00539,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00539
+        }
+      }
+    ]
+  }
+}
