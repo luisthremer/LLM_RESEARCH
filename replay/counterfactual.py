@@ -8,7 +8,8 @@ System prompt estimate S = C_1, the context of the session's first main request.
 A trigger gives restart points; a restart happens just before request k.
   C'_k = S + H + R + growth_k       (H handover tokens, R rediscovery tokens)
   C'_j = C'_(j-1) + growth_j        for later requests, until the next restart
-Request k writes all of C'_k fresh to the cache (5-minute rate). Each later
+Request k writes all of C'_k fresh to the cache (5-minute rate). Prices use the
+long-prompt tier of a model when the prompt (C'_k, or C'_(j-1) + growth_j) is over its limit. Each later
 request j reads C'_(j-1) from the cache and writes growth_j (5-minute rate).
 Uncached input is 0. Output tokens stay as logged. Each request is priced at
 its own model's rates. Requests before the first restart, sidechain requests
@@ -74,23 +75,27 @@ def idle_pause_trigger(requests, markers, **_):
 def threshold_trigger(threshold):
     def trigger(requests, markers, handover=0, rediscovery=0, **_):
         """Restart before a request when the simulated context after the previous
-        request has reached the threshold. After a restart the context is
+        request has reached the threshold. Before the first restart that context
+        is the logged one (a real drop, for example compaction, is followed). After a restart the context is
         S + H + R + growth; if S + H + R alone reaches the threshold a restart
         cannot help and the session is left unchanged."""
         base = context(requests[0]) + handover + rediscovery
         if base >= threshold:
             return set()
-        points, ctx = set(), context(requests[0])
-        prev = ctx
+        points, ctx, restarted = set(), None, False
+        prev = context(requests[0])
         for i in range(1, len(requests)):
             actual = context(requests[i])
             growth = max(actual - prev, 0)
-            prev = actual
+            if not restarted:
+                ctx = prev  # the logged context, drops included
             if ctx >= threshold:
                 points.add(i)
+                restarted = True
                 ctx = base + growth
             else:
                 ctx += growth
+            prev = actual
         return points
     return trigger
 
@@ -113,7 +118,9 @@ ASSUMPTIONS = [
     "Context growth: per request, the increase of the logged context over the previous request, never below 0 (a drop in a real /clear is counted as 0 growth). Output tokens stay as logged.",
     "Rediscovery cost: tokens the new session must re-read or re-find after a restart, a parameter reported at 0, 5000 and 20000 tokens (one row each). It is added to the context of the restart request, so it is also read on every later turn. Calibrated later by the local runs.",
     "Sidechain (subagent) requests, unmapped requests and sessions without restart points keep their logged cost in every row.",
-    "Prices: each request at its own model's rate from the price table; the long-prompt tier of haiku 5.5 is not applied in counterfactual rows.",
+    "Prices: each request at its own model's rate from the price table. The long-prompt tier of haiku 5.5 (prompt over 100000 tokens: uncached input + cache reads + all cache writes) is applied per request in the baseline and in counterfactual rows, using the simulated prompt length after a restart. Cache writes logged without a 5-minute/1-hour split are priced at the 5-minute write rate on both sides (logged baseline and restarted requests).",
+    "Known limitation: a /clear that starts a new session ID is not attached to the previous session. Its marker belongs to the new session and precedes that session's first request, so no restart point is created (that request already starts fresh, and the previous session has no later request to restart). Whether Claude Code logs /clear this way is not verified against real logs.",
+    "Order: requests and markers are ordered by log timestamp across files (file name and line number only break ties). A record without a timestamp takes the time of the previous line in its file.",
     "Context-size threshold sweep: a restart happens before a request when the simulated context after the previous request has reached the threshold (default values 50000, 100000, 150000, 200000, 300000 tokens; override with --context-thresholds). One result per threshold value, named context_threshold_<value>. After a restart the context is system prompt + handover + rediscovery + growth; if system prompt + handover + rediscovery alone reaches the threshold, no restart is made.",
     "Idle pause: a gap between two consecutive main-session requests (log timestamps) longer than the cache lifetime of the preceding write triggers a restart before the later request: 5 minutes for 5-minute writes, 1 hour for 1-hour writes (the most recent write decides). A gap exactly equal to the lifetime does not trigger. Requests without a timestamp never trigger.",
     "Cache expiry over time is estimated, not measured: the cache is assumed to be live whenever a turn reads it, except that an idle pause as defined above ends the session's cache and restarts it. Real expiry (for example cache reads refreshing the lifetime) is not observed.",
@@ -158,7 +165,7 @@ def build(priced, markers, table, handover=DEFAULT_HANDOVER_TOKENS, rediscovery=
         if not r["is_sidechain"]:
             sessions.setdefault(r["session_id"], []).append(r)
     for rs in sessions.values():
-        rs.sort(key=lambda r: r["seq"])
+        rs.sort(key=lambda r: r["seq"])  # time order, file and line as tie-breaker
     system = {sid: context(rs[0]) for sid, rs in sorted(sessions.items(), key=lambda kv: str(kv[0]))}
 
     def row(trigger, red, restarts_for):

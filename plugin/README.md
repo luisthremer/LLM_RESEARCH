@@ -8,7 +8,7 @@ Claude Code plugin that writes and injects session handovers. Hooks are stubs fo
 python3 plugin/install.py
 ```
 
-Registers in `settings.json` of the Claude config folder: SessionStart, SessionEnd (timeout 30 s, above the 1.5 s default), UserPromptSubmit, and PostToolUse on `Edit|Write|MultiEdit|NotebookEdit`; and copies the `/handover` command to `commands/handover.md`. Re-running is safe. Other settings and hooks are left untouched.
+Registers in `settings.json` of the Claude config folder: SessionStart, SessionEnd (timeout 30 s, above the 1.5 s default), UserPromptSubmit, and PostToolUse on `Edit|Write|MultiEdit|NotebookEdit`; and copies the `/handover` command to `commands/handover.md`. Re-running is safe. The hook entries come from `plugin/hooks.template.json` (not named `hooks/hooks.json` on purpose: Claude Code auto-loads that path from a plugin, which would register the hooks a second time with an unfilled `{PLUGIN_DIR}`). Only `install.py` registers hooks; it fills in the path, shell-quoted. Other settings and hooks are left untouched.
 
 ## Uninstall (one command)
 

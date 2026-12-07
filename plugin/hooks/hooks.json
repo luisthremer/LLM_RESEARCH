@@ -1,8 +1,0 @@
-{
-  "hooks": {
-    "SessionStart": [{"hooks": [{"type": "command", "command": "python3 \"{PLUGIN_DIR}/hooks/session_start.py\" # handover-plugin"}]}],
-    "SessionEnd": [{"hooks": [{"type": "command", "command": "python3 \"{PLUGIN_DIR}/hooks/session_end.py\" # handover-plugin", "timeout": 30}]}],
-    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 \"{PLUGIN_DIR}/hooks/user_prompt_submit.py\" # handover-plugin"}]}],
-    "PostToolUse": [{"matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [{"type": "command", "command": "python3 \"{PLUGIN_DIR}/hooks/post_tool_use.py\" # handover-plugin"}]}]
-  }
-}
