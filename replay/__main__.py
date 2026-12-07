@@ -22,8 +22,10 @@ def main(argv=None):
     p.add_argument("--format", choices=["json", "csv"], default="json",
                    help="machine-readable format (default json); csv has the limitations as leading '#' lines")
     args = p.parse_args(argv)
-    report = build_report(read_requests(args.folder), load_prices(), read_markers(args.folder),
-                          handover=args.handover_tokens, thresholds=args.context_thresholds)
+    stats = {}
+    report = build_report(read_requests(args.folder, stats), load_prices(), read_markers(args.folder),
+                          handover=args.handover_tokens, thresholds=args.context_thresholds,
+                          skipped_lines=stats["skipped_lines"])
     if args.summary:
         print(summary_text(report))
     elif args.format == "csv":

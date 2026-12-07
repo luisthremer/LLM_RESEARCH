@@ -1,5 +1,7 @@
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,6 +82,26 @@ class InstallTest(unittest.TestCase):
 
     def test_uninstall_on_clean_dir_is_harmless(self):
         run("uninstall.py", self.cfg)
+
+    def test_no_auto_loaded_hooks_json_only_install_registers_hooks(self):
+        self.assertFalse((PLUGIN / "hooks" / "hooks.json").exists())
+        self.assertTrue((PLUGIN / "hooks.template.json").is_file())
+
+    def test_install_from_path_with_quote_and_space(self):
+        root = self.cfg / "it's a dir"
+        shutil.copytree(PLUGIN, root / "plugin")
+        env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.cfg / "c")}
+        subprocess.run([sys.executable, str(root / "plugin" / "install.py")], env=env, check=True,
+                       capture_output=True)
+        s = json.loads((self.cfg / "c" / "settings.json").read_text())
+        found = ours(s)
+        self.assertEqual(sorted(found), sorted(EVENTS))
+        for event, items in found.items():
+            for _, h in items:
+                argv = shlex.split(h["command"])
+                self.assertTrue(argv[1].startswith(str((root / "plugin").resolve())), argv)
+                r = subprocess.run(h["command"], shell=True, input="{}", capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, (event, r.stderr))
 
     def test_hook_stubs_run_and_exit_zero(self):
         for name in ["session_start", "session_end", "user_prompt_submit", "post_tool_use"]:

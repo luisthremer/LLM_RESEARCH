@@ -17,9 +17,26 @@ def find_model(table, model_id):
     return max(hits, key=lambda m: len(m["id_prefix"]), default=None)
 
 
+def prompt_tokens(tokens):
+    """Prompt length: uncached input + cache reads + all cache writes."""
+    return (tokens["input"] + tokens["cache_read"] + tokens["cache_write_5m"]
+            + tokens["cache_write_1h"] + tokens["cache_write_unsplit"])
+
+
+def rates(entry, tokens):
+    """Rates for one request: the tier with the highest limit that the prompt is
+    strictly over, else the base rates."""
+    n = prompt_tokens(tokens)
+    over = [t for t in entry.get("tiers", []) if n > t["over_prompt_tokens"]]
+    return {**entry, **max(over, key=lambda t: t["over_prompt_tokens"])} if over else entry
+
+
 def cost_usd(entry, tokens):
     """Cost of one token-count dict at one price entry (USD per million tokens).
 
-    Unsplit cache writes have no lifetime, so no rate: they are not priced.
+    Long-prompt tiers apply per request (see rates). Cache writes logged without a
+    lifetime split are priced at the 5-minute write rate.
     """
-    return sum(tokens[c] * entry[c] for c in CATEGORIES if c in entry) / 1e6
+    r = rates(entry, tokens)
+    total = sum(tokens[c] * r[c] for c in CATEGORIES if c in r)
+    return (total + tokens["cache_write_unsplit"] * r["cache_write_5m"]) / 1e6

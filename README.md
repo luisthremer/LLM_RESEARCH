@@ -22,6 +22,13 @@ python3 -m unittest discover -s tests -t .
 
 `python3 -m replay LOG_FOLDER` prints JSON; `--format csv` prints CSV; `--summary` prints readable text. Every format carries the known-limitations block (JSON key `known_limitations`, CSV leading `#` comment lines, a "Known limitations" section in the summary). CSV is `path,value` with one row per JSON leaf (dotted paths, list items indexed), so new report sections appear automatically. See `replay/output.py`.
 
+## Known limitations
+
+- Counterfactual restart points come from `/clear` and `git commit` records. A `/clear` that starts a new session ID is not attached to the previous session: its marker sits before the new session's first request, so it creates no restart point (that request already starts fresh). How Claude Code really logs `/clear` is not verified against real logs.
+- Cache writes logged without a 5-minute/1-hour split are priced at the 5-minute write rate, in the actual totals and in the counterfactual alike.
+- Lines that are not valid JSON or hold a malformed assistant record are skipped and counted (`skipped_lines` in the output); invalid bytes are replaced when reading.
+- Records are ordered by log timestamp across files (file name and line number only break ties).
+
 ## License
 
 Pending: the license name needs developer confirmation (asked on [issue #2](https://github.com/luisthremer/LLM_RESEARCH/issues/2)). No LICENSE file yet.

@@ -19,7 +19,7 @@ def _add(line, r, cost):
 
 def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HANDOVER_TOKENS,
                  rediscovery=counterfactual.DEFAULT_REDISCOVERY,
-                 thresholds=counterfactual.DEFAULT_THRESHOLDS):
+                 thresholds=counterfactual.DEFAULT_THRESHOLDS, skipped_lines=0):
     mapped, unmapped_pairs = resolve(requests)
     models, haiku = {}, _empty()
     split = {"main": _empty(), "sidechain": _empty()}
@@ -52,12 +52,13 @@ def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HA
         "cost_note": "All costs are estimates computed from logged token counts and the price table, not billed amounts.",
         "known_limitations": list(KNOWN_LIMITATIONS),
         "assumptions": [
-            "cache_write_unsplit: cache writes logged without a 5-minute/1-hour split are reported on their own line and are not priced in the 5m/1h cost lines, so the cost estimate excludes them.",
+            "cache_write_unsplit: cache writes logged without a 5-minute/1-hour split (or the part of cache_creation_input_tokens that the split does not account for) are reported on their own line and priced at the 5-minute write rate, in the actual totals and in the counterfactual alike.",
             "Alias mapping: a short alias (for example sonnet) is mapped to the full model ID of the same family logged nearest in time in the same session, else nearest on the same date across logs. It is never mapped to another family.",
             "unmapped: entries that cannot be mapped, or whose model is not in the price table, are listed under unmapped and are excluded from totals, haiku, split and models.",
             "haiku: the haiku line is a subset of the totals, not an addition to them.",
         ],
         "price_table": {"source_url": table["source_url"], "retrieved": table["retrieved"]},
+        "skipped_lines": skipped_lines,
         "claude_code_versions": sorted({r["version"] for r in requests if r.get("version")}),
         "requests": totals["requests"],
         "unmapped_requests": sum(u["requests"] for u in unmapped_list),
@@ -77,7 +78,7 @@ def summary_text(report):
     L = ["Replay summary",
          "Price table: %s (retrieved %s)" % (report["price_table"]["source_url"], report["price_table"]["retrieved"]),
          "Claude Code versions: %s" % (", ".join(report["claude_code_versions"]) or "none logged"),
-         "Requests: %d (unmapped, excluded: %d)" % (report["requests"], report["unmapped_requests"]),
+         "Requests: %d (unmapped, excluded: %d; skipped bad lines: %d)" % (report["requests"], report["unmapped_requests"], report["skipped_lines"]),
          "Actual total: $%.6f (estimate)" % t["cost_usd_estimate"],
          "",
          "Counterfactual restarts (handover %d tokens)" % cf["parameters"]["handover_tokens"],

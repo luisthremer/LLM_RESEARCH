@@ -1,17 +1,30 @@
 #!/usr/bin/env python3
 """Install: register the plugin's hooks and /handover command in the Claude config folder."""
 import json
+import re
+import shlex
 import shutil
 
 from _common import PLUGIN_DIR, config_dir, load_settings, save_settings, strip_ours
+
+
+def fill(node):
+    """Substitute {PLUGIN_DIR}<rest> in the command strings of the parsed template,
+    shell-quoted as one path word."""
+    if isinstance(node, dict):
+        return {k: fill(v) if k != "command" else
+                re.sub(r"\{PLUGIN_DIR\}(\S*)", lambda m: shlex.quote(str(PLUGIN_DIR) + m.group(1)), v)
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [fill(v) for v in node]
+    return node
 
 
 def main():
     cfg = config_dir()
     settings = load_settings(cfg)
     strip_ours(settings)  # idempotent: re-install replaces, never duplicates
-    template = (PLUGIN_DIR / "hooks" / "hooks.json").read_text()
-    ours = json.loads(template.replace("{PLUGIN_DIR}", str(PLUGIN_DIR)))["hooks"]
+    ours = fill(json.loads((PLUGIN_DIR / "hooks.template.json").read_text()))["hooks"]
     hooks = settings.setdefault("hooks", {})
     for event, groups in ours.items():
         hooks.setdefault(event, []).extend(groups)
