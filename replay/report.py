@@ -18,7 +18,8 @@ def _add(line, r, cost):
 
 
 def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HANDOVER_TOKENS,
-                 rediscovery=counterfactual.DEFAULT_REDISCOVERY):
+                 rediscovery=counterfactual.DEFAULT_REDISCOVERY,
+                 thresholds=counterfactual.DEFAULT_THRESHOLDS):
     mapped, unmapped_pairs = resolve(requests)
     models, haiku = {}, _empty()
     split = {"main": _empty(), "sidechain": _empty()}
@@ -45,7 +46,7 @@ def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HA
         u.pop("cost_usd_estimate")
     for m in [totals, haiku, *models.values(), *split.values()]:
         m["cost_usd_estimate"] = round(m["cost_usd_estimate"], 6)
-    cf = counterfactual.build(priced, list(markers), table, handover, rediscovery)
+    cf = counterfactual.build(priced, list(markers), table, handover, rediscovery, thresholds)
     cf["baseline"]["cost_usd_estimate"] = totals["cost_usd_estimate"]  # same number as the actual totals
     return {
         "cost_note": "All costs are estimates computed from logged token counts and the price table, not billed amounts.",

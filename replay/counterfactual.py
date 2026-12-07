@@ -14,14 +14,19 @@ Uncached input is 0. Output tokens stay as logged. Each request is priced at
 its own model's rates. Requests before the first restart, sidechain requests
 and requests of sessions without restart points keep their logged cost.
 
-To add a trigger (ticket #7: threshold sweep, idle pause): write a function
-(requests, markers) -> set of request indexes to restart before, and register
-it in TRIGGERS. Rows are produced for every registered trigger.
+To add a trigger: write a function (requests, markers, handover=0,
+rediscovery=0) -> set of request indexes to restart before, and register it in
+TRIGGERS. Rows are produced for every registered trigger, and for every value of
+the context-size threshold sweep (one trigger per threshold, see sweep_triggers).
 """
+from datetime import datetime
+
 from .pricing import cost_usd, find_model
 
 DEFAULT_HANDOVER_TOKENS = 2000
 DEFAULT_REDISCOVERY = (0, 5000, 20000)
+DEFAULT_THRESHOLDS = (50000, 100000, 150000, 200000, 300000)  # context tokens
+CACHE_LIFETIME_S = {"5m": 300, "1h": 3600}
 
 
 def context(r):
@@ -29,7 +34,7 @@ def context(r):
 
 
 def _marker_trigger(kind):
-    def trigger(requests, markers):
+    def trigger(requests, markers, **_):
         """Restart before the first request after each marker of this kind."""
         points = set()
         for m in markers:
@@ -42,10 +47,63 @@ def _marker_trigger(kind):
     return trigger
 
 
+def _time(r):
+    try:
+        return datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00"))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def idle_pause_trigger(requests, markers, **_):
+    """Restart before a request that comes more than the cache lifetime after the
+    previous request. Lifetime: that of the most recent write (1 hour if it had
+    1-hour cache writes, else 5 minutes). A gap exactly equal to it does not trigger."""
+    points, life = set(), CACHE_LIFETIME_S["5m"]
+    for i, r in enumerate(requests):
+        if i > 0:
+            a, b = _time(requests[i - 1]), _time(r)
+            if a is not None and b is not None and (b - a).total_seconds() > life:
+                points.add(i)
+        if r["cache_write_1h"] > 0:
+            life = CACHE_LIFETIME_S["1h"]
+        elif r["cache_write_5m"] + r["cache_write_unsplit"] > 0:
+            life = CACHE_LIFETIME_S["5m"]
+    return points
+
+
+def threshold_trigger(threshold):
+    def trigger(requests, markers, handover=0, rediscovery=0, **_):
+        """Restart before a request when the simulated context after the previous
+        request has reached the threshold. After a restart the context is
+        S + H + R + growth; if S + H + R alone reaches the threshold a restart
+        cannot help and the session is left unchanged."""
+        base = context(requests[0]) + handover + rediscovery
+        if base >= threshold:
+            return set()
+        points, ctx = set(), context(requests[0])
+        prev = ctx
+        for i in range(1, len(requests)):
+            actual = context(requests[i])
+            growth = max(actual - prev, 0)
+            prev = actual
+            if ctx >= threshold:
+                points.add(i)
+                ctx = base + growth
+            else:
+                ctx += growth
+        return points
+    return trigger
+
+
 TRIGGERS = {
     "git_commit": _marker_trigger("git_commit"),
     "clear": _marker_trigger("clear"),
+    "idle_pause": idle_pause_trigger,
 }
+
+
+def sweep_triggers(thresholds):
+    return {"context_threshold_%d" % t: threshold_trigger(t) for t in thresholds}
 
 ASSUMPTIONS = [
     "Restart points: git commits (Bash tool calls whose command contains 'git commit', found in the log records; no repository is queried) and existing /clear events. A restart happens before the next main-session request. Each trigger restarts at every one of its points.",
@@ -56,7 +114,9 @@ ASSUMPTIONS = [
     "Rediscovery cost: tokens the new session must re-read or re-find after a restart, a parameter reported at 0, 5000 and 20000 tokens (one row each). It is added to the context of the restart request, so it is also read on every later turn. Calibrated later by the local runs.",
     "Sidechain (subagent) requests, unmapped requests and sessions without restart points keep their logged cost in every row.",
     "Prices: each request at its own model's rate from the price table; the long-prompt tier of haiku 5.5 is not applied in counterfactual rows.",
-    "Cache expiry over time is estimated, not measured: the cache is assumed to be live whenever a turn reads it. Idle pauses are not modelled yet.",
+    "Context-size threshold sweep: a restart happens before a request when the simulated context after the previous request has reached the threshold (default values 50000, 100000, 150000, 200000, 300000 tokens; override with --context-thresholds). One result per threshold value, named context_threshold_<value>. After a restart the context is system prompt + handover + rediscovery + growth; if system prompt + handover + rediscovery alone reaches the threshold, no restart is made.",
+    "Idle pause: a gap between two consecutive main-session requests (log timestamps) longer than the cache lifetime of the preceding write triggers a restart before the later request: 5 minutes for 5-minute writes, 1 hour for 1-hour writes (the most recent write decides). A gap exactly equal to the lifetime does not trigger. Requests without a timestamp never trigger.",
+    "Cache expiry over time is estimated, not measured: the cache is assumed to be live whenever a turn reads it, except that an idle pause as defined above ends the session's cache and restarts it. Real expiry (for example cache reads refreshing the lifetime) is not observed.",
 ]
 
 STATUS = ("Results are unconfirmed until the cross-check against an independent usage tool (#9) passes. "
@@ -88,7 +148,8 @@ def _session_cost(requests, table, restarts, handover, rediscovery):
     return total, len(restarts)
 
 
-def build(priced, markers, table, handover=DEFAULT_HANDOVER_TOKENS, rediscovery=DEFAULT_REDISCOVERY):
+def build(priced, markers, table, handover=DEFAULT_HANDOVER_TOKENS, rediscovery=DEFAULT_REDISCOVERY,
+          thresholds=DEFAULT_THRESHOLDS):
     """priced: mapped, priced requests (those counted in the report totals)."""
     sessions = {}
     per_base = {}
@@ -122,9 +183,11 @@ def build(priced, markers, table, handover=DEFAULT_HANDOVER_TOKENS, rediscovery=
     baseline = {"trigger": "baseline", "rediscovery_tokens": None, "restarts": 0,
                 "cost_usd_estimate": base_cost, "per_session": fmt(per0)}
     rows = []
-    for name, fn in TRIGGERS.items():
+    triggers = {**TRIGGERS, **sweep_triggers(thresholds)}
+    for name, fn in triggers.items():
         for red in rediscovery:
-            per, n = row(name, red, lambda sid, rs, fn=fn: fn(rs, [m for m in markers if m["session_id"] == sid]))
+            per, n = row(name, red, lambda sid, rs, fn=fn, red=red: fn(
+                rs, [m for m in markers if m["session_id"] == sid], handover=handover, rediscovery=red))
             cost = round(sum(per.values()), 6)
             diff = round(cost - base_cost, 6)
             rows.append({"trigger": name, "rediscovery_tokens": red, "restarts": n,
@@ -134,7 +197,8 @@ def build(priced, markers, table, handover=DEFAULT_HANDOVER_TOKENS, rediscovery=
     return {
         "status": STATUS,
         "parameters": {"handover_tokens": handover, "rediscovery_tokens": list(rediscovery),
-                       "triggers": list(TRIGGERS), "system_prompt_tokens_by_session": {str(k): v for k, v in system.items()}},
+                       "context_thresholds": list(thresholds),
+                       "triggers": list(triggers), "system_prompt_tokens_by_session": {str(k): v for k, v in system.items()}},
         "assumptions": ASSUMPTIONS,
         "baseline": baseline,
         "rows": rows,

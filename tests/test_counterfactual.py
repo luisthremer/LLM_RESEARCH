@@ -86,5 +86,78 @@ class CounterfactualTest(unittest.TestCase):
         self.assertIn("clear", TRIGGERS)
 
 
+IDLE = ROOT / "fixtures" / "idle_pause"
+# idle_pause fixture: six sessions of 3 requests (context 10000, 11000, 12000), gap
+# before the 3rd request: 5m writes: 301 s (triggers), 3601 s (triggers), 300 s (no);
+# 1h writes: 301 s (no), 3601 s (triggers), 3600 s (no).
+IDLE_TRIGGERED = {"idle-5m-over", "idle-5m-wr-1h-gap", "idle-1h-over"}
+IDLE_NOT = {"idle-1h-wr-5m-gap", "idle-5m-equal", "idle-1h-equal"}
+
+
+class ThresholdSweepTest(unittest.TestCase):
+    def test_one_result_per_threshold_and_rediscovery(self):
+        c = cf("--context-thresholds", "12000,15000")
+        names = [r["trigger"] for r in c["rows"] if r["trigger"].startswith("context_threshold_")]
+        self.assertEqual(sorted(set(names)), ["context_threshold_12000", "context_threshold_15000"])
+        self.assertEqual(len(names), 2 * 3)
+        self.assertEqual(c["parameters"]["context_thresholds"], [12000, 15000])
+
+    def test_default_thresholds(self):
+        c = cf()
+        self.assertEqual(c["parameters"]["context_thresholds"], [50000, 100000, 150000, 200000, 300000])
+        self.assertIn("context_threshold_300000", c["parameters"]["triggers"])
+
+    def test_threshold_restart_costs(self):
+        # 15000: context reaches 16000 after r3, restart before r4 (rediscovery 0 only).
+        # r4: 1000 + 13000*2.5 = 33500; r5: 4000 + 1300 + 10000 = 15300;
+        # total 26000+10500+11800+33500+15300 = 97100.
+        c = cf("--context-thresholds", "15000")
+        r = row(c, "context_threshold_15000", 0)
+        self.assertEqual(r["restarts"], 1)
+        self.assertAlmostEqual(r["cost_usd_estimate"], 0.0971, places=6)
+        # S+H+R = 17000 >= threshold: a restart cannot help, session unchanged
+        r = row(c, "context_threshold_15000", 5000)
+        self.assertEqual(r["restarts"], 0)
+        self.assertAlmostEqual(r["cost_usd_estimate"], 0.0691, places=6)
+
+    def test_threshold_not_reached_or_useless(self):
+        c = cf("--context-thresholds", "12000,30000")
+        for t in ("12000", "30000"):  # 12000: S+H = 12000 already reaches it
+            r = row(c, "context_threshold_" + t, 0)
+            self.assertEqual(r["restarts"], 0)
+            self.assertAlmostEqual(r["cost_usd_estimate"], 0.0691, places=6)
+
+
+class IdlePauseTest(unittest.TestCase):
+    def test_boundaries(self):
+        c = json.loads(run_cli(str(IDLE)))["counterfactual"]
+        base = c["baseline"]["per_session"]
+        r = row(c, "idle_pause", 0)
+        self.assertEqual(r["restarts"], len(IDLE_TRIGGERED))
+        for sid in IDLE_TRIGGERED:
+            self.assertNotEqual(r["per_session"][sid], base[sid], sid)
+        for sid in IDLE_NOT:
+            self.assertEqual(r["per_session"][sid], base[sid], sid)
+
+    def test_idle_pause_cost(self):
+        # sonnet 5.5, session idle-5m-over (micro-USD): r1 1000+25000 = 26000;
+        # r2 1000+1000+2500 = 4500; r3 baseline 1000+1100+2500 = 4600 (total 35100).
+        # Restart before r3, H=2000, R=0: writes 10000+2000+1000 = 13000 tokens:
+        # 1000+32500 = 33500 (total 64000).
+        c = json.loads(run_cli(str(IDLE)))["counterfactual"]
+        self.assertAlmostEqual(c["baseline"]["per_session"]["idle-5m-over"], 0.0351, places=6)
+        self.assertAlmostEqual(row(c, "idle_pause", 0)["per_session"]["idle-5m-over"], 0.064, places=6)
+
+    def test_rule_in_assumptions_json_and_summary(self):
+        c = json.loads(run_cli(str(FIX)))["counterfactual"]
+        text = " ".join(c["assumptions"]).lower()
+        for word in ["context-size threshold sweep", "--context-thresholds", "idle pause",
+                     "5 minutes", "1 hour", "exactly equal"]:
+            self.assertIn(word, text)
+        summary = run_cli(str(FIX), "--summary")
+        for a in c["assumptions"]:
+            self.assertIn(a, summary)
+
+
 if __name__ == "__main__":
     unittest.main()
