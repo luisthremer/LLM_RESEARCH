@@ -24,7 +24,7 @@ python3 -m unittest discover -s tests -t .
 
 ## Known limitations
 
-- Counterfactual restart points come from `/clear` and `git commit` records. A `/clear` that starts a new session ID is not attached to the previous session: its marker sits before the new session's first request, so it creates no restart point (that request already starts fresh). How Claude Code really logs `/clear` is not verified against real logs.
+- Counterfactual restart points come from `git commit` records only. There is no `/clear` trigger: `/clear` always starts a new session ID in real logs (see #9), so the previous session has no later request to restart and the new session already starts fresh. Work is not followed across `/clear`, resume or fork.
 - Cache writes logged without a 5-minute/1-hour split are priced at the 5-minute write rate, in the actual totals and in the counterfactual alike.
 - Lines that are not valid JSON or hold a malformed assistant record are skipped and counted (`skipped_lines` in the output); invalid bytes are replaced when reading.
 - Records are ordered by log timestamp across files (file name and line number only break ties).

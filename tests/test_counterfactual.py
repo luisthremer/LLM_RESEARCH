@@ -46,13 +46,6 @@ class CounterfactualTest(unittest.TestCase):
             self.assertAlmostEqual(r["diff_vs_baseline_usd"], (micro - 69100) / 1e6, places=6)
             self.assertEqual(r["restarts"], 1)
 
-    def test_clear_trigger_all_rediscovery_values(self):
-        c = cf()
-        for red, micro in [(0, 97400), (5000, 109900), (20000, 147400)]:
-            r = row(c, "clear", red)
-            self.assertAlmostEqual(r["cost_usd_estimate"], micro / 1e6, places=6)
-            self.assertAlmostEqual(r["diff_vs_baseline_usd"], (micro - 69100) / 1e6, places=6)
-
     def test_handover_size_flag(self):
         c = cf("--handover-tokens", "4000")
         self.assertEqual(c["parameters"]["handover_tokens"], 4000)
@@ -83,7 +76,7 @@ class CounterfactualTest(unittest.TestCase):
     def test_trigger_list_is_extensible(self):
         from replay.counterfactual import TRIGGERS
         self.assertIn("git_commit", TRIGGERS)
-        self.assertIn("clear", TRIGGERS)
+        self.assertNotIn("clear", TRIGGERS)  # /clear starts a new session ID, see #9
 
 
 IDLE = ROOT / "fixtures" / "idle_pause"
