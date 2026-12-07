@@ -22,3 +22,7 @@ python3 plugin/uninstall.py --purge    # also deletes handovers and event log
 The Claude config folder is `$CLAUDE_CONFIG_DIR` if set, otherwise `~/.claude`. Handover files and the event log are in `<config>/handover-plugin/`, outside the repository. Hooks installed by this plugin are recognised by the marker `handover-plugin` in their command.
 
 Hook commands hold absolute paths to this folder: if you move the repo, re-run install.
+
+## Event log
+
+`<config>/handover-plugin/events.jsonl`, written by `plugin/event_log.py` (`log_event(session_id, event, handover_type, text, injected)`). One JSON line per event, fields in this order: `session_id`, `timestamp` (ISO 8601 UTC), `event`, `handover_type` (`script`, `model` or null), `approx_size` (characters divided by four), `injected` (true/false). Events: `session_start`, `session_end`, `handover_written`, `handover_injected`, `handover_skipped`. No prompt or file content is logged. Kept on uninstall, removed with `--purge`.
