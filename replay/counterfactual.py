@@ -8,9 +8,11 @@ System prompt estimate S = C_1, the context of the session's first main request.
 A trigger gives restart points; a restart happens just before request k.
   C'_k = S + H + R + growth_k       (H handover tokens, R rediscovery tokens)
   C'_j = C'_(j-1) + growth_j        for later requests, until the next restart
-Request k writes all of C'_k fresh to the cache (5-minute rate). Prices use the
+Request k writes all of C'_k fresh to the cache (at the session's write lifetime rate). Prices use the
 long-prompt tier of a model when the prompt (C'_k, or C'_(j-1) + growth_j) is over its limit. Each later
-request j reads C'_(j-1) from the cache and writes growth_j (5-minute rate).
+request j reads C'_(j-1) from the cache and writes growth_j (same lifetime rate).
+Write lifetime of a session: 1 hour if any of its logged main-session requests wrote
+1-hour cache, else 5 minutes.
 Uncached input is 0. Output tokens stay as logged. Each request is priced at
 its own model's rates. Requests before the first restart, sidechain requests
 and requests of sessions without restart points keep their logged cost.
@@ -114,7 +116,7 @@ ASSUMPTIONS = [
     "Restart points: git commits (Bash tool calls whose command contains 'git commit', found in the log records; no repository is queried) and existing /clear events. A restart happens before the next main-session request. Each trigger restarts at every one of its points.",
     "System prompt size: the context (uncached input + cache reads + cache writes) of the session's first main request. It includes that first prompt, so it slightly overstates the system prompt.",
     "Handover size: a parameter in tokens (default 2000, flag --handover-tokens) until measured sizes exist. Writing the handover costs nothing extra (script handover); a model-written handover's own output cost is not included.",
-    "Restart cost: the restarted request writes system prompt + handover + rediscovery + that turn's growth fresh to the cache at the 5-minute write rate. Later turns read the previous context from the cache and write only their growth (5-minute rate); uncached input is taken as 0.",
+    "Restart cost: the restarted request writes system prompt + handover + rediscovery + that turn's growth fresh to the cache. Later turns read the previous context from the cache and write only their growth; uncached input is taken as 0. Simulated writes are priced at the lifetime of the session's logged main-session writes: the 1-hour rate if the session wrote any 1-hour cache, else the 5-minute rate (the baseline uses the logged lifetimes).",
     "Context growth: per request, the increase of the logged context over the previous request, never below 0 (a drop in a real /clear is counted as 0 growth). Output tokens stay as logged.",
     "Rediscovery cost: tokens the new session must re-read or re-find after a restart, a parameter reported at 0, 5000 and 20000 tokens (one row each). It is added to the context of the restart request, so it is also read on every later turn. Calibrated later by the local runs.",
     "Sidechain (subagent) requests, unmapped requests and sessions without restart points keep their logged cost in every row.",
@@ -134,6 +136,7 @@ def _session_cost(requests, table, restarts, handover, rediscovery):
     """Cost of one main session's requests under the restart points; returns (usd, restarts)."""
     total, prev_actual, ctx = 0.0, None, None
     s = context(requests[0])
+    wkey = "cache_write_1h" if any(r["cache_write_1h"] > 0 for r in requests) else "cache_write_5m"
     for i, r in enumerate(requests):
         entry = find_model(table, r["model"])
         actual = context(r)
@@ -146,10 +149,10 @@ def _session_cost(requests, table, restarts, handover, rediscovery):
                 "cache_write_1h": 0, "cache_write_unsplit": 0}
         if i in restarts:
             ctx = s + handover + rediscovery + growth
-            base["cache_write_5m"] = ctx
+            base[wkey] = ctx
         else:
             base["cache_read"] = ctx
-            base["cache_write_5m"] = growth
+            base[wkey] = growth
             ctx += growth
         total += cost_usd(entry, base)
     return total, len(restarts)

@@ -159,5 +159,22 @@ class IdlePauseTest(unittest.TestCase):
             self.assertIn(a, summary)
 
 
+class OneHourLifetimeTest(unittest.TestCase):
+    def test_restart_in_1h_session_priced_at_1h_rate(self):
+        # sonnet 5.5, all logged writes 1-hour (4 per million). micro-USD:
+        # r1 1000+40000 = 41000; r2 2000+1000+12000 = 15000; r3 3000+1300+12000 = 16300 (total 72300).
+        # git commit in r2: restart before r3, H=2000, R=0: writes 10000+2000+3000 = 15000 tokens
+        # at the 1h rate: 3000+60000 = 63000 (total 119000; at the 5m rate it would be 40500).
+        c = json.loads(run_cli(str(ROOT / "fixtures" / "counterfactual_1h")))["counterfactual"]
+        self.assertAlmostEqual(c["baseline"]["cost_usd_estimate"], 0.0723, places=6)
+        r = row(c, "git_commit", 0)
+        self.assertEqual(r["restarts"], 1)
+        self.assertAlmostEqual(r["cost_usd_estimate"], 0.119, places=6)
+
+    def test_assumption_states_lifetime_rule(self):
+        c = json.loads(run_cli(str(FIX)))["counterfactual"]
+        self.assertIn("1-hour rate if the session wrote any 1-hour cache", " ".join(c["assumptions"]))
+
+
 if __name__ == "__main__":
     unittest.main()
