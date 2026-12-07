@@ -7,6 +7,7 @@ Rules for every session:
 - Test fixtures are synthetic: write them by hand, never copy them from real sessions.
 - Real outputs go only into git-ignored folders (`output/` and `reports/`).
 - The replay makes no model calls. It reads logs and computes totals only.
+- Never modify the developer's project repos. Work on them is read-only: only `git log` and `git cat-file`, never checkout, stash or reset.
 
 ## Agent skills
 
