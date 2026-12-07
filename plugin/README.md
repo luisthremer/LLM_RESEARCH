@@ -26,3 +26,14 @@ Hook commands hold absolute paths to this folder: if you move the repo, re-run i
 ## Event log
 
 `<config>/handover-plugin/events.jsonl`, written by `plugin/event_log.py` (`log_event(session_id, event, handover_type, text, injected)`). One JSON line per event, fields in this order: `session_id`, `timestamp` (ISO 8601 UTC), `event`, `handover_type` (`script`, `model` or null), `approx_size` (characters divided by four), `injected` (true/false). Events: `session_start`, `session_end`, `handover_written`, `handover_injected`, `handover_skipped`. No prompt or file content is logged. Kept on uninstall, removed with `--purge`.
+
+## Side files (edited paths and prompts)
+
+Written per session to `<config>/handover-plugin/sessions/<session_id>/`; helpers in `plugin/sidefiles.py` (later tickets read these files).
+
+- `edited_paths.txt`: one path per line, each path once, first-edit order. Filled by the PostToolUse hook.
+- `prompts.jsonl`: one JSON line per prompt (key `prompt`), truncated to 300 characters; JSON keeps newlines out of the line format. Filled by the UserPromptSubmit hook.
+
+Assumed hook input fields (the #11 verification could not be run, so these are unverified): `session_id` on both hooks; PostToolUse `tool_input.file_path` (`tool_input.notebook_path` for NotebookEdit); UserPromptSubmit `prompt`. Hooks are defensive: missing or odd fields, bad JSON, or an unsafe `session_id` (not `[A-Za-z0-9._-]`) mean nothing is written, no output, exit 0.
+
+Limitation: edits made through Bash (`sed -i`, `echo >`, `git apply`, ...) are not captured, only Edit, Write, MultiEdit and NotebookEdit.
