@@ -38,6 +38,14 @@ Assumed hook input fields (the #11 verification could not be run, so these are u
 
 Limitation: edits made through Bash (`sed -i`, `echo >`, `git apply`, ...) are not captured, only Edit, Write, MultiEdit and NotebookEdit.
 
+## Model handover (`/handover`)
+
+`plugin/commands/handover.md` tells the model to write a handover from its own knowledge of the session (sections Goal, Current state, Files touched, Decisions, Open items, Next step; about 2,000 tokens, 8,000 characters) and pipe it into `plugin/write_model_handover.py [--session-id ID] [--cwd DIR]` through Bash (stdin = body). The command file holds `{PLUGIN_DIR}`; `install.py` fills in the absolute, shell-quoted path in the installed copy `<config>/commands/handover.md` (both in the `allowed-tools` line and in the Bash call), so re-run install if you move the repo. Uninstall removes the command.
+
+The script writes `model.md` only (`script.md` is never touched), caps the body at 8000 characters with the `[truncated]` marker, logs `handover_written` with type `model` (`approx_size` = characters / 4), and prints one line with the measured size in approximate tokens and whether it was truncated. Session id: `--session-id`, else `$CLAUDE_SESSION_ID`, else `unknown`. Inside git the storage key is project plus branch of the cwd, so the unknown id does not matter; outside git a missing id means the shared folder `session-unknown`.
+
+Unverified assumptions (#11 could not be run): a custom slash command triggers a model turn (it must, since the model writes the handover); the front matter `allowed-tools: Bash(python3 <script>:*)` pre-approves that one command without a prompt; the model usually does not know its session id.
+
 ## Script handover (SessionEnd)
 
 `plugin/hooks/session_end.py` calls `plugin/handover.py` at every session end, whatever the `reason`. No model call. Unverified assumptions (#11 could not be run): SessionEnd input has `session_id`, `cwd`, `reason`. The SessionEnd timeout is 30 s in `hooks.template.json`; this value is chosen, not verified. The hook never fails: bad input or errors mean no output and exit 0.

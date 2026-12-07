@@ -3,7 +3,6 @@
 import json
 import re
 import shlex
-import shutil
 
 from _common import PLUGIN_DIR, config_dir, load_settings, save_settings, strip_ours
 
@@ -20,6 +19,11 @@ def fill(node):
     return node
 
 
+def fill_text(text):
+    """Fill {PLUGIN_DIR} in the command file (not in `:*)` suffixes of allowed-tools)."""
+    return re.sub(r"\{PLUGIN_DIR\}([^\s:)]*)", lambda m: shlex.quote(str(PLUGIN_DIR) + m.group(1)), text)
+
+
 def main():
     cfg = config_dir()
     settings = load_settings(cfg)
@@ -30,7 +34,8 @@ def main():
         hooks.setdefault(event, []).extend(groups)
     save_settings(cfg, settings)
     (cfg / "commands").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(PLUGIN_DIR / "commands" / "handover.md", cfg / "commands" / "handover.md")
+    cmd = (PLUGIN_DIR / "commands" / "handover.md").read_text()
+    (cfg / "commands" / "handover.md").write_text(fill_text(cmd))
     print(f"Installed handover plugin into {cfg}")
 
 
