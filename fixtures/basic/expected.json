@@ -78,5 +78,111 @@
       "cost_usd_estimate": 0.00309
     }
   },
-  "unmapped": []
+  "unmapped": [],
+  "counterfactual": {
+    "status": "Results are unconfirmed until the cross-check against an independent usage tool (#9) passes. Cache expiry over time is estimated, not measured. Cost only; no statement about quality.",
+    "parameters": {
+      "handover_tokens": 2000,
+      "rediscovery_tokens": [
+        0,
+        5000,
+        20000
+      ],
+      "triggers": [
+        "git_commit",
+        "clear"
+      ],
+      "system_prompt_tokens_by_session": {
+        "sess-a": 1600
+      }
+    },
+    "assumptions": [
+      "Restart points: git commits (Bash tool calls whose command contains 'git commit', found in the log records; no repository is queried) and existing /clear events. A restart happens before the next main-session request. Each trigger restarts at every one of its points.",
+      "System prompt size: the context (uncached input + cache reads + cache writes) of the session's first main request. It includes that first prompt, so it slightly overstates the system prompt.",
+      "Handover size: a parameter in tokens (default 2000, flag --handover-tokens) until measured sizes exist. Writing the handover costs nothing extra (script handover); a model-written handover's own output cost is not included.",
+      "Restart cost: the restarted request writes system prompt + handover + rediscovery + that turn's growth fresh to the cache at the 5-minute write rate. Later turns read the previous context from the cache and write only their growth (5-minute rate); uncached input is taken as 0.",
+      "Context growth: per request, the increase of the logged context over the previous request, never below 0 (a drop in a real /clear is counted as 0 growth). Output tokens stay as logged.",
+      "Rediscovery cost: tokens the new session must re-read or re-find after a restart, a parameter reported at 0, 5000 and 20000 tokens (one row each). It is added to the context of the restart request, so it is also read on every later turn. Calibrated later by the local runs.",
+      "Sidechain (subagent) requests, unmapped requests and sessions without restart points keep their logged cost in every row.",
+      "Prices: each request at its own model's rate from the price table; the long-prompt tier of haiku 5.5 is not applied in counterfactual rows.",
+      "Cache expiry over time is estimated, not measured: the cache is assumed to be live whenever a turn reads it. Idle pauses are not modelled yet."
+    ],
+    "baseline": {
+      "trigger": "baseline",
+      "rediscovery_tokens": null,
+      "restarts": 0,
+      "cost_usd_estimate": 0.00414,
+      "per_session": {
+        "sess-a": 0.00414
+      }
+    },
+    "rows": [
+      {
+        "trigger": "git_commit",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00414,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00414
+        }
+      },
+      {
+        "trigger": "git_commit",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00414,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00414
+        }
+      },
+      {
+        "trigger": "git_commit",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00414,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00414
+        }
+      },
+      {
+        "trigger": "clear",
+        "rediscovery_tokens": 0,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00414,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00414
+        }
+      },
+      {
+        "trigger": "clear",
+        "rediscovery_tokens": 5000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00414,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00414
+        }
+      },
+      {
+        "trigger": "clear",
+        "rediscovery_tokens": 20000,
+        "restarts": 0,
+        "cost_usd_estimate": 0.00414,
+        "diff_vs_baseline_usd": 0.0,
+        "diff_vs_baseline_pct": 0.0,
+        "per_session": {
+          "sess-a": 0.00414
+        }
+      }
+    ]
+  }
 }
