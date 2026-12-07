@@ -62,8 +62,55 @@ def handle_clear(sid, cwd):
     log_event(sid, "handover_injected", type, text, injected=True)
 
 
+def _age_hours(h):
+    from datetime import datetime, timezone
+    ts = datetime.fromisoformat(h["timestamp"])
+    return (datetime.now(timezone.utc) - ts).total_seconds() / 3600
+
+
+def _older_note(handover, folder, cwd, type):
+    """(path, reason) of the handover to name: same-branch file if present (stale), else the
+    most recently written one of another branch folder of the project; None if nothing."""
+    own = handover.read_handover(folder, type)
+    if own is not None:
+        return folder / (type + ".md"), "stale"
+    best = None
+    for d in handover.project_dirs(cwd):
+        h = d != folder and handover.read_handover(d, type)
+        if h:
+            try:
+                key = datetime_key(h)
+            except Exception:
+                continue
+            if best is None or key > best[0]:
+                best = (key, d / (type + ".md"))
+    return (best[1], "other branch") if best else None
+
+
+def datetime_key(h):
+    from datetime import datetime
+    return datetime.fromisoformat(h["timestamp"]).timestamp()
+
+
 def handle_startup(sid, cwd):
-    pass  # ticket #16
+    """Inject only a fresh handover of the current project+branch; else name an older one."""
+    import handover
+    import settings
+    from event_log import log_event
+    type = settings.inject_type()
+    folder = handover.handover_dir(cwd, sid)
+    h = None
+    if wait_for_write(folder, type):
+        h = handover.read_handover(folder, type)
+    if h is not None and _age_hours(h) <= settings.staleness_hours():
+        text = header(h) + h["text"]
+        emit(text)
+        log_event(sid, "handover_injected", type, text, injected=True)
+        return
+    log_event(sid, "handover_skipped", type)
+    note = _older_note(handover, folder, cwd, type)
+    if note:
+        emit("An older handover exists at %s (not injected: %s)" % note)
 
 
 HANDLERS = {"clear": handle_clear, "startup": handle_startup}

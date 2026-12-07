@@ -4,6 +4,7 @@ Shared by tickets #14 (script), #15, #16, #17. Public API:
   handover_dir(cwd, session_id)            -> Path of the key folder (not created)
   write_handover(folder, type, body, branch) -> write script.md / model.md atomically
   read_handover(folder, type)              -> {"timestamp","branch","type","text"} or None
+  project_dirs(cwd)                        -> existing key folders of the project, all branches (#16)
   write_in_progress(folder, type)          -> True while a write of that type is running
   build_script_handover(session_id, cwd)   -> (markdown body, branch label)
   write_script_handover(session_id, cwd)   -> build, write, log events
@@ -73,16 +74,33 @@ def _branch(cwd):
     return "detached" if b in ("", "HEAD") else b
 
 
+def _project_prefix(top):
+    return _slug(os.path.basename(top)) + "-" + _h(top) + "--"
+
+
 def _key(cwd, session_id):
     top = _toplevel(cwd)
     if top:
         branch = _branch(cwd) or "detached"
-        return _slug(os.path.basename(top)) + "-" + _h(top) + "--" + _slug(branch) + "-" + _h(branch), branch
+        return _project_prefix(top) + _slug(branch) + "-" + _h(branch), branch
     return "session-" + _slug(str(session_id)), None
 
 
 def handover_dir(cwd, session_id):
     return data_dir() / "handovers" / _key(cwd, session_id)[0]
+
+
+def project_dirs(cwd):
+    """Existing key folders of the cwd's project (all branches); [] outside git."""
+    top = _toplevel(cwd)
+    if not top:
+        return []
+    prefix = _project_prefix(top)
+    try:
+        return sorted(d for d in (data_dir() / "handovers").iterdir()
+                      if d.is_dir() and d.name.startswith(prefix))
+    except OSError:
+        return []
 
 
 def write_in_progress(folder, type):
