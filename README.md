@@ -22,6 +22,10 @@ python3 -m unittest discover -s tests -t .
 
 `python3 -m replay LOG_FOLDER` prints JSON; `--format csv` prints CSV; `--summary` prints readable text. Every format carries the known-limitations block (JSON key `known_limitations`, CSV leading `#` comment lines, a "Known limitations" section in the summary). CSV is `path,value` with one row per JSON leaf (dotted paths, list items indexed), so new report sections appear automatically. See `replay/output.py`.
 
+### Event log split (`--event-log PATH`)
+
+Optional. `--event-log <config>/handover-plugin/events.jsonl` adds a `plugin_split` section (JSON, CSV rows and a summary block); without the flag the output is unchanged. A session is with-plugin if the event log has at least one event of any type with its session ID, else without-plugin. Each group gets request counts, token totals, cost estimate and the counterfactual (aggregated on its own), plus count, mean, min and max of `approx_size` over `handover_written` events, overall and per handover type. The overall mean, rounded to an int, replaces the default handover size (2000) unless `--handover-tokens` is given; the size used is printed in the assumptions. Fixtures: `fixtures/plugin_split/`.
+
 ## Known limitations
 
 - Counterfactual restart points come from `git commit` records only. There is no `/clear` trigger: `/clear` always starts a new session ID in real logs (see #9), so the previous session has no later request to restart and the new session already starts fresh. Work is not followed across `/clear`, resume or fork.

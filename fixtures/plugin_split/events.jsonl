@@ -1,0 +1,7 @@
+{"session_id": "sess-with", "timestamp": "2026-01-01T10:00:00+00:00", "event": "session_start", "handover_type": null, "approx_size": 0, "injected": false}
+{"session_id": "sess-with", "timestamp": "2026-01-01T10:00:00+00:00", "event": "handover_written", "handover_type": "script", "approx_size": 400, "injected": false}
+{"session_id": "sess-with", "timestamp": "2026-01-01T10:00:00+00:00", "event": "handover_injected", "handover_type": "script", "approx_size": 400, "injected": true}
+{"session_id": "sess-ghost", "timestamp": "2026-01-01T10:00:00+00:00", "event": "handover_written", "handover_type": "script", "approx_size": 600, "injected": false}
+{"session_id": "sess-ghost", "timestamp": "2026-01-01T10:00:00+00:00", "event": "handover_written", "handover_type": "model", "approx_size": 1000, "injected": false}
+{"session_id": "sess-ghost", "timestamp": "2026-01-01T10:00:00+00:00", "event": "handover_skipped", "handover_type": null, "approx_size": 0, "injected": false}
+not json

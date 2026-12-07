@@ -2,6 +2,7 @@
 from .aliases import resolve
 from . import counterfactual
 from .output import KNOWN_LIMITATIONS
+from .events import handover_sizes as event_sizes
 from .parse import CATEGORIES
 from .pricing import cost_usd, find_model
 
@@ -19,7 +20,8 @@ def _add(line, r, cost):
 
 def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HANDOVER_TOKENS,
                  rediscovery=counterfactual.DEFAULT_REDISCOVERY,
-                 thresholds=counterfactual.DEFAULT_THRESHOLDS, skipped_lines=0):
+                 thresholds=counterfactual.DEFAULT_THRESHOLDS, skipped_lines=0, event_log=None):
+    """event_log: None, or dict(events, skipped_lines, handover_source) from the plugin event log."""
     mapped, unmapped_pairs = resolve(requests)
     models, haiku = {}, _empty()
     split = {"main": _empty(), "sidechain": _empty()}
@@ -48,7 +50,7 @@ def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HA
         m["cost_usd_estimate"] = round(m["cost_usd_estimate"], 6)
     cf = counterfactual.build(priced, list(markers), table, handover, rediscovery, thresholds)
     cf["baseline"]["cost_usd_estimate"] = totals["cost_usd_estimate"]  # same number as the actual totals
-    return {
+    report = {
         "cost_note": "All costs are estimates computed from logged token counts and the price table, not billed amounts.",
         "known_limitations": list(KNOWN_LIMITATIONS),
         "assumptions": [
@@ -70,6 +72,48 @@ def build_report(requests, table, markers=(), handover=counterfactual.DEFAULT_HA
         "counterfactual": cf,
     }
 
+    if event_log is not None:
+        _add_split(report, requests, table, markers, handover, rediscovery, thresholds, event_log)
+    return report
+
+
+def _add_split(report, requests, table, markers, handover, rediscovery, thresholds, event_log):
+    events = event_log["events"]
+    ids = {e["session_id"] for e in events}
+    sizes, _ = event_sizes(events)
+    groups = {}
+    for name, keep in (("with_plugin", True), ("without_plugin", False)):
+        rs = [r for r in requests if (r["session_id"] in ids) == keep]
+        ms = [m for m in markers if (m["session_id"] in ids) == keep]
+        sub = build_report(rs, table, ms, handover, rediscovery, thresholds)
+        groups[name] = {"sessions": len({r["session_id"] for r in rs}),
+                        **{k: sub[k] for k in ("requests", "unmapped_requests", "totals", "counterfactual")}}
+    report["assumptions"] += [
+        "plugin_split: a session counts as with-plugin if the event log holds at least one event (any event type) with its session ID, else as without-plugin. Event-log sessions with no requests in the logs are counted only under plugin_split.event_log.sessions. Each group is aggregated on its own (alias mapping runs inside the group).",
+        "Handover size used: %d tokens (%s). Measured value: mean approx_size over all handover_written events, rounded to an int (halves round to even)." % (handover, event_log["handover_source"]),
+    ]
+    report["plugin_split"] = {
+        "event_log": {"events": len(events), "skipped_lines": event_log["skipped_lines"], "sessions": len(ids)},
+        **groups,
+        "handover_sizes": {**sizes, "handover_tokens_used": handover},
+    }
+
+
+def _split_summary(ps):
+    L = ["", "Plugin split (sessions with any event in the event log vs. the rest)"]
+    for title, key in (("With plugin", "with_plugin"), ("Without plugin", "without_plugin")):
+        g = ps[key]
+        t = g["totals"]
+        L.append("%s: %d sessions, %d requests, input %d, output %d, cache read %d, cost $%.6f (estimate); counterfactual baseline $%.6f"
+                 % (title, g["sessions"], g["requests"], t["input"], t["output"], t["cache_read"],
+                    t["cost_usd_estimate"], g["counterfactual"]["baseline"]["cost_usd_estimate"]))
+    h = ps["handover_sizes"]
+    L.append("Measured handover sizes (approx_size of handover_written events):")
+    for name, s in [("all", h["overall"]), *h["by_type"].items()]:
+        L.append("  %-8s count %d, mean %s, min %s, max %s" % (name, s["count"], s["mean"], s["min"], s["max"]))
+    L.append("Handover size used: %d tokens" % h["handover_tokens_used"])
+    return L
+
 
 def summary_text(report):
     """Readable text version of the report (ticket #8 extends it)."""
@@ -89,6 +133,8 @@ def summary_text(report):
         pct = "-" if r["diff_vs_baseline_pct"] is None else "%+.2f" % r["diff_vs_baseline_pct"]
         L.append("%-12s %12d %9d %14.6f %+14.6f %9s" % (r["trigger"], r["rediscovery_tokens"], r["restarts"],
                                                          r["cost_usd_estimate"], r["diff_vs_baseline_usd"], pct))
+    if "plugin_split" in report:
+        L += _split_summary(report["plugin_split"])
     L += ["", "Known limitations"] + ["- " + x for x in report["known_limitations"]]
     L += ["", "Assumptions"] + ["- " + a for a in report["assumptions"] + cf["assumptions"]]
     return "\n".join(L)
