@@ -3,6 +3,7 @@ import argparse
 import json
 
 from . import counterfactual
+from .output import to_csv
 from .parse import read_markers, read_requests
 from .pricing import load_prices
 from .report import build_report, summary_text
@@ -18,10 +19,17 @@ def main(argv=None):
                    help="context-size thresholds (tokens) to sweep, comma separated (default %s)"
                    % ",".join(map(str, counterfactual.DEFAULT_THRESHOLDS)))
     p.add_argument("--summary", action="store_true", help="print a readable text summary instead of JSON")
+    p.add_argument("--format", choices=["json", "csv"], default="json",
+                   help="machine-readable format (default json); csv has the limitations as leading '#' lines")
     args = p.parse_args(argv)
     report = build_report(read_requests(args.folder), load_prices(), read_markers(args.folder),
                           handover=args.handover_tokens, thresholds=args.context_thresholds)
-    print(summary_text(report) if args.summary else json.dumps(report, indent=2))
+    if args.summary:
+        print(summary_text(report))
+    elif args.format == "csv":
+        print(to_csv(report), end="")
+    else:
+        print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

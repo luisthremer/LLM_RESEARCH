@@ -18,6 +18,10 @@ Full specification: [issue #1](https://github.com/luisthremer/LLM_RESEARCH/issue
 python3 -m unittest discover -s tests -t .
 ```
 
+## Output formats
+
+`python3 -m replay LOG_FOLDER` prints JSON; `--format csv` prints CSV; `--summary` prints readable text. Every format carries the known-limitations block (JSON key `known_limitations`, CSV leading `#` comment lines, a "Known limitations" section in the summary). CSV is `path,value` with one row per JSON leaf (dotted paths, list items indexed), so new report sections appear automatically. See `replay/output.py`.
+
 ## License
 
 Pending: the license name needs developer confirmation (asked on [issue #2](https://github.com/luisthremer/LLM_RESEARCH/issues/2)). No LICENSE file yet.
