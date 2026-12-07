@@ -42,7 +42,8 @@ def emit(text):
 
 
 def header(h):
-    return "---\ntimestamp: %s\nbranch: %s\ntype: %s\n---\n" % (h["timestamp"], h["branch"], h["type"])
+    import handover
+    return handover.header(h["timestamp"], h["branch"], h["type"])
 
 
 def handle_clear(sid, cwd):

@@ -121,9 +121,9 @@ def _blocks(rec):
 
 
 def read_markers(folder):
-    """Restart points found in the log records: Bash `git commit` tool calls
-    and /clear events. Returns dicts: session_id, kind ("git_commit" or
-    "clear"), seq (same time order as request seq). Nothing is run against any repo."""
+    """Restart points found in the log records: Bash `git commit` tool calls.
+    Returns dicts: session_id, kind ("git_commit"), seq (same time order as
+    request seq). Nothing is run against any repo."""
     out = []
     for path in sorted(Path(folder).rglob("*.jsonl")):
         for seq, line in _lines(path):
@@ -135,11 +135,6 @@ def read_markers(folder):
                             and b.get("type") == "tool_use" and b.get("name") == "Bash" \
                             and is_commit(b["input"].get("command", "")):
                         kinds.add("git_commit")
-                    if rec.get("type") == "user" and b.get("type") == "text" \
-                            and isinstance(b.get("text"), str) \
-                            and ("<command-name>/clear</command-name>" in b["text"]
-                                 or b["text"].strip() == "/clear"):
-                        kinds.add("clear")
             except (ValueError, KeyError, TypeError, AttributeError):
                 continue
             for k in sorted(kinds):

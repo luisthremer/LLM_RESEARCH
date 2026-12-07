@@ -25,7 +25,7 @@ def main():
     body = sys.stdin.read()
     truncated = len(body) > handover.MAX_CHARS
     folder = handover.handover_dir(a.cwd, a.session_id)
-    text = handover.write_handover(folder, "model", body, handover._branch(a.cwd))
+    text = handover.write_handover(folder, "model", body, handover.current_branch(a.cwd))
     log_event(a.session_id, "handover_written", "model", text)
     print("Model handover written: about %d tokens (%d characters / 4), %s."
           % (len(text) // 4, len(text), "truncated to the 8000 character cap" if truncated else "not truncated"))

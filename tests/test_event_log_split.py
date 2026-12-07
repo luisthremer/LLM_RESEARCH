@@ -65,5 +65,19 @@ class PluginSplitTest(unittest.TestCase):
         self.assertEqual(out["plugin_split"]["without_plugin"]["requests"], 3)
 
 
+class AliasAcrossGroupsTest(unittest.TestCase):
+    def test_groups_sum_to_overall_when_alias_resolves_via_other_group(self):
+        fix = ROOT / "fixtures" / "plugin_split_alias"
+        out = json.loads(run_cli(str(fix / "logs"), "--event-log", str(fix / "events.jsonl")))
+        s = out["plugin_split"]
+        w, o = s["with_plugin"], s["without_plugin"]
+        self.assertEqual(out["requests"], 2)
+        self.assertEqual(w["requests"] + o["requests"], out["requests"])
+        self.assertEqual(w["unmapped_requests"] + o["unmapped_requests"], out["unmapped_requests"])
+        self.assertEqual(w["totals"]["output"] + o["totals"]["output"], out["totals"]["output"])
+        self.assertAlmostEqual(w["totals"]["cost_usd_estimate"] + o["totals"]["cost_usd_estimate"],
+                               out["totals"]["cost_usd_estimate"], places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
