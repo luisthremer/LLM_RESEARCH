@@ -1,0 +1,5 @@
+{
+  "name": "handover-plugin",
+  "version": "0.1.0",
+  "description": "Writes and injects session handovers to save context cost. Hooks are stubs until later tickets."
+}
